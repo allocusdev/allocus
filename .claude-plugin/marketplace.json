@@ -1,0 +1,15 @@
+{
+  "name": "allocus",
+  "owner": { "name": "Allocus", "url": "https://allocus.dev" },
+  "metadata": {
+    "description": "Deploy apps to Allocus from Claude.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "allocus",
+      "source": "./plugin",
+      "description": "The allocus-deploy skill — say \"deploy this to allocus\" and Claude ships it."
+    }
+  ]
+}
