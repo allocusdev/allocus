@@ -72,7 +72,7 @@ labels or networks.
 ```yaml
 name: shop
 services:
-  web:                       # the ONE public entrypoint
+  web:                       # a public entrypoint
     build: ./frontend        # a local build context → the CLI builds + pushes it
     port: 8080
     expose: true             # gets shop.<you>.allocus.dev + HTTPS
@@ -91,8 +91,9 @@ services:
 
 Rules to follow when authoring a stack:
 
-- **Exactly one service is public** — set `expose: true` (or name it `web`) and give
-  it a `port`. Everything else stays private.
+- **Public services** set `expose: true` **or** a `path:` (see below) and need a
+  `port`. Everything else stays private. If nothing is marked, a service named `web`
+  (or the only one with a `port`) is taken as the single public entrypoint.
 - **Services reach each other by service name** on the internal network:
   the API's DB host is `db`, the frontend's API host is `api`. Use those in env vars.
 - **Persistence lives in named volumes** (declare `["<name>:/path"]`). Never rely on
@@ -103,6 +104,39 @@ Rules to follow when authoring a stack:
   reference them as `${KEY}` in the manifest, or read them as env vars in the
   container. E.g. `allocus secrets set DB_PASSWORD=…`, then
   `DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/app`.
+
+### Multiple public endpoints on one app (path-based routing)
+
+An app has **one hostname** (`<app>.<you>.allocus.dev`) with a wildcard TLS cert one
+level deep — so you expose several public services by **path**, not by subdomain.
+Give each extra public service a `path:`; the root (no path) catches everything else:
+
+```yaml
+name: shop
+services:
+  web:                       # root: everything not matched below
+    build: ./frontend
+    port: 3000
+    expose: true
+  api:                       # public at shop.<you>.allocus.dev/api/...
+    build: ./backend
+    port: 8000
+    path: /api               # implies public — no `expose:` needed
+    # strip_path: true       # drop `/api` before forwarding (backend serves from `/`)
+  db:
+    image: postgres:16       # private, no path/expose
+```
+
+- A `path:` **implies public** — the service joins `edge` and gets its own router.
+  It must start with `/`. Path routers outrank the root, so `/api/...` hits `api` and
+  everything else hits `web`.
+- **`strip_path`**: default **false** — the backend receives the full path
+  (`/api/users`). Set `strip_path: true` only when the backend serves its routes from
+  the root (`/users`); most ported apps already expect their prefix, so leave it off.
+- **At most one public service may omit `path:`** (the root at `/`). Want no root at
+  all? Give every public service a path — unmatched URLs then 404.
+- Per-service **subdomains are not supported** (the wildcard cert wouldn't cover
+  `api.shop.<you>...`). Use paths.
 
 ## 4. Deploy
 
