@@ -98,8 +98,11 @@ Rules to follow when authoring a stack:
 - **Persistence lives in named volumes** (declare `["<name>:/path"]`). Never rely on
   a container's own filesystem — containers are recreated on every deploy.
 - **One git SHA pins the whole stack** → atomic deploy and rollback together.
-- Set config via each service's `environment:` (for anything secret, tell the user
-  it currently lives in the committed manifest and secret management is coming).
+- **Never put secrets in `allocus.yaml`.** Set them with `allocus secrets set
+  KEY=value` (encrypted at rest; written to the box's `.env` at deploy time) and
+  reference them as `${KEY}` in the manifest, or read them as env vars in the
+  container. E.g. `allocus secrets set DB_PASSWORD=…`, then
+  `DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/app`.
 
 ## 4. Deploy
 
@@ -166,5 +169,8 @@ the repo secret is the supported method.)
 - **One app = one Compose stack.** The CLI generates the Compose + Traefik labels +
   networks from `allocus.yaml`, so you never write routing config by hand.
 - Overloading the box just slows it down — that's expected at the spaghetti stage.
+- **Secrets** (any app, not just stacks): `allocus secrets set KEY=value` — encrypted,
+  written to the box `.env` at deploy, exposed to containers as env vars. Use this for
+  API keys / DB passwords instead of committing them or baking them into the image.
 - Rollback (whole stack, one SHA): `allocus rollback <previous-sha>`.
 - Full docs: <https://allocus.dev/docs>.
