@@ -1,7 +1,7 @@
 {
   "name": "allocus",
   "description": "Deploy web apps to your Allocus box from Claude — just say \"deploy this to allocus\".",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "author": { "name": "Allocus", "url": "https://allocus.dev" },
   "homepage": "https://allocus.dev"
 }

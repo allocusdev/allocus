@@ -20,6 +20,12 @@ Run `allocus status`.
 - **"not logged in"** → have them run `allocus login`.
 - **box status `pending`** → tell them to click **Launch my box** on the dashboard.
   A box must be `provisioned`/`active` to deploy.
+- **Docker must be running locally.** `allocus deploy` builds the image on the
+  developer's machine (Buildx, cross-compiled to the box's `linux/amd64`) before
+  pushing — so a running **Docker daemon with the Buildx plugin** is required (both
+  ship with Docker Desktop). `deploy` now checks this and fails fast with a clear
+  message, but confirm Docker is up before you get to §5 so the build doesn't stall.
+  A quick `docker info` succeeding is enough.
 
 ## 1. Understand the app — and where it deploys today
 
@@ -166,6 +172,8 @@ services:
   ```
 - **Resource limits** default to 0.5 CPU / 256 MB per service — below what
   `postgres:16` wants. Raise them per service: `cpus: "1.0"`, `memory: 512M`.
+  `allocus deploy` prints a `⚠ default 256M memory limit on: …` line naming any
+  service still on the default — set `memory:` for a database or SSR server it names.
 - **Scope secrets.** By default every service gets every secret. A public frontend
   needs none — set `secrets: []`; give a backend only what it needs: `secrets: [DATABASE_URL]`.
 - **Build-time config** (Vite/Next public URLs, etc.): `build_args:` — but note
@@ -246,7 +254,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Install the allocus CLI
         # Pin a tag — never deploy off a moving branch.
-        run: pipx install git+https://github.com/allocusdev/cli@v0.3.0
+        run: pipx install git+https://github.com/allocusdev/cli@v0.4.0
       - name: Deploy
         run: |
           allocus login --key "${{ secrets.ALLOCUS_API_KEY }}" --url https://allocus.dev
