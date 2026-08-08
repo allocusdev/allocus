@@ -138,6 +138,44 @@ services:
 - Per-service **subdomains are not supported** (the wildcard cert wouldn't cover
   `api.shop.<you>...`). Use paths.
 
+### Stack fields you'll reach for (run `allocus schema` for all of them)
+
+- **Dockerfile not at the context root** — use the mapping `build:` form. Needed when
+  one service's build context is a *superset* of its Dockerfile's directory (e.g. a
+  frontend that bundles a sibling `extension/`):
+  ```yaml
+  web:
+    build: {context: ., dockerfile: frontend/Dockerfile}
+    port: 3000
+    expose: true
+  ```
+- **Database migrations = a one-shot service.** There is no separate release phase;
+  run migrations as a service that exits, and gate the app on it:
+  ```yaml
+  services:
+    migrate:
+      build: ./backend
+      command: ["alembic", "upgrade", "head"]
+      restart: "no"                 # run once, don't loop
+      secrets: [DATABASE_URL]
+    api:
+      build: ./backend
+      port: 8000
+      path: /api
+      depends_on: {migrate: {condition: service_completed_successfully}}
+  ```
+- **Resource limits** default to 0.5 CPU / 256 MB per service — below what
+  `postgres:16` wants. Raise them per service: `cpus: "1.0"`, `memory: 512M`.
+- **Scope secrets.** By default every service gets every secret. A public frontend
+  needs none — set `secrets: []`; give a backend only what it needs: `secrets: [DATABASE_URL]`.
+- **Build-time config** (Vite/Next public URLs, etc.): `build_args:` — but note
+  `${SECRET}` interpolation resolves only in `environment:` at *run* time, not in
+  build args. Pass literals to `build_args`.
+
+Before deploying, **`allocus render`** prints the exact Compose it will generate (no
+build, no push) and **`allocus validate`** checks the manifest — use them to catch
+mistakes without a multi-minute build.
+
 ## 4. Deploy
 
 Run `allocus deploy`. It builds every service, pushes to the developer's private
@@ -148,6 +186,27 @@ URL on success.
 
 `curl -sSI https://<name>.<developer>.allocus.dev` should return `200`/redirect with
 valid TLS within a minute. Share the URL.
+
+### When the curl fails
+
+Deploy prints `queued` and returns before the app is up, so give it a minute, then:
+
+- **`curl: (60) SSL certificate problem` / self-signed cert.** The box's Traefik
+  hasn't obtained a real certificate yet. First deploys wait on DNS-01 issuance;
+  retry after a minute. If it persists, the box's proxy needs attention (it's a
+  platform-side issue, not something the manifest can fix) — tell the user to report
+  it. To keep verifying the rest of the app meanwhile, use `curl -k`.
+- **502 / 404 from Traefik.** The router is up but the container isn't answering.
+  Re-check the service's `port:` matches what the app actually listens on, and that a
+  public service has `expose:`/`path:`. `allocus render` shows the generated labels.
+- **Container never becomes healthy / crash-loop.** Confirm migrations ran (the
+  one-shot `migrate` service), required `secrets` are set (`allocus secrets list`),
+  and the service's `memory:` is high enough (a Postgres OOM looks like a crash-loop).
+- **A build failed.** Run `allocus render` and `allocus validate` locally first; for
+  build errors, reproduce with the same `docker buildx build --platform linux/amd64`.
+
+(There is not yet an `allocus logs` command — surfacing container logs is on the
+roadmap. Until then, diagnose from the manifest, `render`, and the checks above.)
 
 ## Porting an app deployed elsewhere
 
@@ -185,7 +244,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Install the allocus CLI
-        run: pipx install git+https://github.com/allocusdev/cli
+        # Pin a tag — never deploy off a moving branch.
+        run: pipx install git+https://github.com/allocusdev/cli@v0.1.0
       - name: Deploy
         run: |
           allocus login --key "${{ secrets.ALLOCUS_API_KEY }}" --url https://allocus.dev
