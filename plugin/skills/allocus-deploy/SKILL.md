@@ -245,7 +245,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Install the allocus CLI
         # Pin a tag — never deploy off a moving branch.
-        run: pipx install git+https://github.com/allocusdev/cli@v0.1.0
+        run: pipx install git+https://github.com/allocusdev/cli@v0.2.0
       - name: Deploy
         run: |
           allocus login --key "${{ secrets.ALLOCUS_API_KEY }}" --url https://allocus.dev
