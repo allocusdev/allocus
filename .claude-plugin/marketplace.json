@@ -3,7 +3,7 @@
   "owner": { "name": "Allocus", "url": "https://allocus.dev" },
   "metadata": {
     "description": "Deploy apps to Allocus from Claude.",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "plugins": [
     {

@@ -179,8 +179,9 @@ mistakes without a multi-minute build.
 ## 4. Deploy
 
 Run `allocus deploy`. It builds every service, pushes to the developer's private
-registry namespace, and tells their box to pull + run the stack. It prints the live
-URL on success.
+registry namespace, and tells their box to pull + run the stack. Add **`--wait`** to
+block until the box reports the app healthy (or tells you which service failed)
+instead of returning at "queued" — prefer it when you want to confirm the rollout.
 
 ## 5. Confirm
 
@@ -189,7 +190,9 @@ valid TLS within a minute. Share the URL.
 
 ### When the curl fails
 
-Deploy prints `queued` and returns before the app is up, so give it a minute, then:
+Without `--wait`, deploy returns before the app is up, so give it a minute. **First
+reach for `allocus logs <app>`** (optionally `--service <name>`, `--tail N`) — it
+returns the app's container logs, which usually name the problem outright. Then:
 
 - **`curl: (60) SSL certificate problem` / self-signed cert.** The box's Traefik
   hasn't obtained a real certificate yet. First deploys wait on DNS-01 issuance;
@@ -199,14 +202,12 @@ Deploy prints `queued` and returns before the app is up, so give it a minute, th
 - **502 / 404 from Traefik.** The router is up but the container isn't answering.
   Re-check the service's `port:` matches what the app actually listens on, and that a
   public service has `expose:`/`path:`. `allocus render` shows the generated labels.
-- **Container never becomes healthy / crash-loop.** Confirm migrations ran (the
-  one-shot `migrate` service), required `secrets` are set (`allocus secrets list`),
-  and the service's `memory:` is high enough (a Postgres OOM looks like a crash-loop).
+- **Container never becomes healthy / crash-loop.** Read `allocus logs <app>` — it
+  usually says why. Confirm migrations ran (the one-shot `migrate` service), required
+  `secrets` are set (`allocus secrets list`), and the service's `memory:` is high
+  enough (a Postgres OOM looks like a crash-loop).
 - **A build failed.** Run `allocus render` and `allocus validate` locally first; for
   build errors, reproduce with the same `docker buildx build --platform linux/amd64`.
-
-(There is not yet an `allocus logs` command — surfacing container logs is on the
-roadmap. Until then, diagnose from the manifest, `render`, and the checks above.)
 
 ## Porting an app deployed elsewhere
 
@@ -245,7 +246,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Install the allocus CLI
         # Pin a tag — never deploy off a moving branch.
-        run: pipx install git+https://github.com/allocusdev/cli@v0.2.0
+        run: pipx install git+https://github.com/allocusdev/cli@v0.3.0
       - name: Deploy
         run: |
           allocus login --key "${{ secrets.ALLOCUS_API_KEY }}" --url https://allocus.dev
